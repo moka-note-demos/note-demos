@@ -1,0 +1,622 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>jsfxr 触れるデモ</title>
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --bg:#fff6e6; --paper:#fffdf7; --ink:#4a3a2c; --sub:#8a7460;
+    --line:#f0dfc4; --accent:#e8873a; --accent-dark:#c96a22;
+    --ok:#4d9a6a; --err:#c2452d;
+  }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Hiragino Maru Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif;
+    line-height:1.65;
+    padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  .wrap{ max-width:860px; margin:0 auto; padding:28px 18px 40px; }
+
+  header{ text-align:center; padding:10px 4px 4px; }
+  h1{ margin:0; font-size:clamp(1.7rem,6vw,2.5rem); font-weight:900; letter-spacing:.02em; }
+  h1 .note{ color:var(--accent); }
+  .lead{ margin:10px auto 0; max-width:34em; color:var(--sub); font-size:.98rem; }
+  .lead strong{ color:var(--ink); }
+
+  .status{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    margin:18px auto 0; width:fit-content; max-width:100%;
+    background:var(--paper); border:1.5px solid var(--line); border-radius:999px;
+    padding:7px 16px; font-size:.88rem; font-weight:700;
+  }
+  .status .dot{ width:10px; height:10px; border-radius:50%; background:#d9c39a; flex:none; }
+  .status.ready .dot{ background:var(--ok); }
+  .status.error{ color:var(--err); border-color:#f0c4b8; }
+  .status.error .dot{ background:var(--err); }
+
+  .error-box{
+    display:none; margin:16px 0 0; background:#fdf0ec; border:1.5px solid #f0c4b8;
+    border-radius:16px; padding:16px 18px; font-size:.92rem;
+  }
+  .error-box.show{ display:block; }
+  .error-box p{ margin:0 0 10px; }
+  .error-box button{
+    font:inherit; font-weight:700; min-height:44px; padding:8px 20px;
+    border:none; border-radius:999px; background:var(--err); color:#fff; cursor:pointer;
+  }
+
+  .grid{
+    display:grid; grid-template-columns:repeat(2,1fr); gap:12px; margin-top:22px;
+  }
+  @media (min-width:640px){ .grid{ grid-template-columns:repeat(3,1fr); gap:14px; } }
+  @media (min-width:820px){ .grid{ grid-template-columns:repeat(4,1fr); } }
+
+  .preset{
+    font:inherit; text-align:left; cursor:pointer; color:var(--ink);
+    border:2px solid transparent; border-radius:20px;
+    padding:16px 16px 14px; min-height:92px;
+    display:flex; flex-direction:column; justify-content:space-between; gap:10px;
+    box-shadow:0 3px 0 rgba(160,120,70,.18);
+    transition:transform .08s ease, box-shadow .08s ease, border-color .15s ease;
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  .preset:hover:not(:disabled){ transform:translateY(-2px); box-shadow:0 5px 0 rgba(160,120,70,.18); }
+  .preset:active:not(:disabled){ transform:translateY(2px) scale(.985); box-shadow:0 1px 0 rgba(160,120,70,.18); }
+  .preset:focus-visible{ outline:3px solid var(--accent); outline-offset:2px; }
+  .preset:disabled{ opacity:.45; cursor:not-allowed; }
+  .preset.last{ border-color:var(--accent); }
+  .preset .top{ display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+  .preset .label{ font-size:1.12rem; font-weight:900; line-height:1.3; word-break:keep-all; }
+  @media (max-width:480px){
+    .preset{ padding:14px 13px 12px; }
+    .preset .label{ font-size:.98rem; }
+    .preset .play{ width:26px; height:26px; }
+  }
+  .preset .play{
+    flex:none; width:30px; height:30px; border-radius:50%;
+    background:rgba(255,255,255,.75); display:grid; place-items:center;
+  }
+  .preset .play svg{ width:12px; height:12px; fill:var(--ink); margin-left:2px; }
+  .preset .name{
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-size:.78rem; color:rgba(74,58,44,.62); word-break:break-all;
+  }
+  .preset.playing .play{ animation:pulse .45s ease; }
+  @keyframes pulse{ 0%{transform:scale(1)} 40%{transform:scale(1.35)} 100%{transform:scale(1)} }
+  @media (prefers-reduced-motion:reduce){
+    .preset{ transition:none; } .preset.playing .play{ animation:none; }
+  }
+
+  .panel{
+    margin-top:22px; background:var(--paper); border:1.5px solid var(--line);
+    border-radius:20px; padding:18px;
+  }
+  .panel h2{ margin:0 0 6px; font-size:1.05rem; font-weight:900; }
+  .last-info{ margin:0; color:var(--sub); font-size:.94rem; min-height:1.65em; }
+  .last-info strong{ color:var(--ink); }
+  .last-info code{ font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.86em; }
+  .actions{ display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
+  .btn{
+    font:inherit; font-weight:700; font-size:.95rem; min-height:48px;
+    display:inline-flex; align-items:center; gap:8px; padding:10px 20px;
+    border-radius:999px; cursor:pointer; text-decoration:none;
+    -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  .btn.primary{ background:var(--accent); color:#fff; border:2px solid var(--accent); box-shadow:0 3px 0 var(--accent-dark); }
+  .btn.primary:active{ transform:translateY(2px); box-shadow:0 1px 0 var(--accent-dark); }
+  .btn.ghost{ background:transparent; color:var(--ink); border:2px solid var(--line); }
+  .btn[aria-disabled="true"]{ opacity:.4; pointer-events:none; }
+  .btn:disabled{ opacity:.4; cursor:not-allowed; }
+  .hint{ margin:12px 0 0; font-size:.85rem; color:var(--sub); }
+
+  .code-panel pre{
+    margin:10px 0 0; background:#3d2f24; color:#ffe9c9; border-radius:14px;
+    padding:16px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:.86rem; line-height:1.7;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  .code-panel .cm{ color:#c9a97e; }
+
+  footer{
+    margin-top:30px; text-align:center; color:var(--sub); font-size:.88rem;
+  }
+  footer p{ margin:4px 0; }
+  footer a{
+    color:var(--accent-dark); font-weight:700; text-decoration:none;
+    display:inline-flex; align-items:center; min-height:36px; padding:2px 6px;
+  }
+  footer a:hover{ text-decoration:underline; }
+
+  /* モカのステージ */
+  .stage{
+    position:relative; margin-top:18px; height:150px; overflow:hidden;
+    background:linear-gradient(#fff3d9,#ffe7c4); border:1.5px solid var(--line);
+    border-radius:22px;
+  }
+  .stage::before,.stage::after{
+    content:""; position:absolute; border-radius:50%; background:rgba(255,255,255,.75);
+  }
+  .stage::before{ width:110px; height:34px; left:24px; top:20px; box-shadow:34px 8px 0 rgba(255,255,255,.65); }
+  .stage::after{ width:84px; height:28px; right:34px; top:34px; box-shadow:-28px 7px 0 rgba(255,255,255,.6); }
+  .ground{
+    position:absolute; left:0; right:0; bottom:0; height:30px;
+    background:radial-gradient(circle at 12px 8px,#e8c795 3px,transparent 4px) 0 0/46px 18px repeat-x,linear-gradient(#f4d9ab,#eecf9d);
+    border-top:2px dashed rgba(180,135,80,.35);
+  }
+  .bubble{
+    position:absolute; left:calc(50% + 42px); bottom:88px; z-index:3;
+    background:#fff; border:1.5px solid var(--line); border-radius:999px;
+    padding:2px 12px; font-size:.82rem; font-weight:800; color:var(--ink);
+    opacity:0; transform:translateY(4px) scale(.9); transition:.18s ease; white-space:nowrap;
+  }
+  .bubble.show{ opacity:1; transform:none; }
+  .sprite{
+    position:absolute; left:50%; bottom:22px; width:76px; height:70px; z-index:2;
+    transform:translateX(-50%); transform-origin:50% 100%;
+    animation:idleBob 2.6s ease-in-out infinite;
+  }
+  .sprite .body{
+    position:absolute; inset:8px 0 0; border-radius:48% 52% 46% 46%/58% 58% 42% 42%;
+    background:radial-gradient(circle at 34% 26%,#fffdf4,#ffedcb 58%,#f3d5a3);
+    box-shadow:inset -8px -10px 0 rgba(222,178,116,.35),0 5px 8px rgba(150,105,55,.18);
+  }
+  .sprite .ear{
+    position:absolute; top:0; width:24px; height:28px; z-index:-1;
+    background:#f7dfb6; border-radius:70% 30% 60% 40%;
+  }
+  .sprite .ear.l{ left:6px; transform:rotate(-24deg); }
+  .sprite .ear.r{ right:6px; transform:scaleX(-1) rotate(-24deg); }
+  .sprite .eye{
+    position:absolute; top:34px; width:7px; height:10px; border-radius:50%; background:#4a3a2c;
+  }
+  .sprite .eye.l{ left:24px; } .sprite .eye.r{ right:24px; }
+  .sprite .cheek{
+    position:absolute; top:44px; width:13px; height:8px; border-radius:50%;
+    background:rgba(244,150,130,.55);
+  }
+  .sprite .cheek.l{ left:12px; } .sprite .cheek.r{ right:12px; }
+  .sprite .mouth{
+    position:absolute; left:50%; top:45px; width:12px; height:7px;
+    border-bottom:3px solid #a96b4a; border-radius:50%; transform:translateX(-50%);
+  }
+  .sprite .tuft{
+    position:absolute; left:50%; top:2px; width:18px; height:14px;
+    border-top:4px solid #e9c68f; border-radius:50%; transform:translateX(-50%) rotate(-8deg);
+  }
+  .shadow{
+    position:absolute; left:50%; bottom:16px; width:70px; height:12px; z-index:1;
+    background:rgba(150,105,55,.22); border-radius:50%; transform:translateX(-50%);
+  }
+  .particle{
+    position:absolute; z-index:4; font-weight:900; pointer-events:none;
+    animation:particleFly .85s ease-out forwards;
+  }
+  @keyframes idleBob{ 0%,100%{transform:translateX(-50%) translateY(0) scale(1,1)} 50%{transform:translateX(-50%) translateY(-4px) scale(.99,1.02)} }
+  @keyframes particleFly{ 0%{opacity:1;transform:translate(0,0) scale(.7) rotate(0)} 100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.25) rotate(40deg)} }
+  .sprite.act-coin{ animation:actCoin .65s ease; }
+  .sprite.act-laser{ animation:actLaser .55s ease; }
+  .sprite.act-explosion{ animation:actExplosion .7s ease; }
+  .sprite.act-powerup{ animation:actPower .8s ease; }
+  .sprite.act-hurt{ animation:actHurt .6s ease; }
+  .sprite.act-jump{ animation:actJump .75s ease; }
+  .sprite.act-select{ animation:actSelect .5s ease; }
+  .sprite.act-synth{ animation:actSynth .9s ease; }
+  .sprite.act-tone{ animation:actTone .8s ease; }
+  .sprite.act-click{ animation:actClick .4s ease; }
+  @keyframes actCoin{ 0%{transform:translateX(-50%)} 35%{transform:translateX(-50%) translateY(-34px) rotate(-7deg)} 65%{transform:translateX(-50%) translateY(0) scale(1.08,.88)} 100%{transform:translateX(-50%)} }
+  @keyframes actLaser{ 0%{transform:translateX(-50%)} 30%{transform:translateX(-130%) rotate(-8deg)} 65%{transform:translateX(30%) rotate(7deg)} 100%{transform:translateX(-50%)} }
+  @keyframes actExplosion{ 0%,100%{transform:translateX(-50%)} 15%{transform:translateX(-58%) translateY(-8px) scale(1.14)} 30%{transform:translateX(-42%) rotate(5deg)} 45%{transform:translateX(-57%) rotate(-5deg)} 60%{transform:translateX(-44%) translateY(2px) scale(1.06,.9)} 80%{transform:translateX(-52%)} }
+  @keyframes actPower{ 0%{transform:translateX(-50%) scale(1);filter:none} 45%{transform:translateX(-50%) translateY(-18px) scale(1.18);filter:drop-shadow(0 0 16px #ffd34d)} 100%{transform:translateX(-50%) scale(1)} }
+  @keyframes actHurt{ 0%{transform:translateX(-50%)} 30%{transform:translateX(-62%) scale(1.12,.82) rotate(-6deg)} 60%{transform:translateX(-42%) rotate(4deg)} 100%{transform:translateX(-50%)} }
+  @keyframes actJump{ 0%{transform:translateX(-50%) scale(1.1,.86)} 45%{transform:translateX(-50%) translateY(-58px) rotate(6deg) scale(.96,1.06)} 75%{transform:translateX(-50%) translateY(0) scale(1.12,.84)} 100%{transform:translateX(-50%)} }
+  @keyframes actSelect{ 0%,100%{transform:translateX(-50%)} 40%{transform:translateX(-50%) translateY(5px) scale(1.05,.92)} 70%{transform:translateX(-50%) translateY(-7px)} }
+  @keyframes actSynth{ 0%,100%{transform:translateX(-50%)} 25%{transform:translateX(-72%) translateY(-10px) rotate(-9deg)} 55%{transform:translateX(-28%) translateY(-14px) rotate(9deg)} 80%{transform:translateX(-58%) translateY(-5px) rotate(-4deg)} }
+  @keyframes actTone{ 0%{transform:translateX(-50%) scale(1)} 30%{transform:translateX(-50%) scale(1.13)} 55%{transform:translateX(-50%) scale(.94)} 80%{transform:translateX(-50%) scale(1.07)} 100%{transform:translateX(-50%) scale(1)} }
+  @keyframes actClick{ 0%,100%{transform:translateX(-50%)} 45%{transform:translateX(-50%) translateY(6px) scale(1.14,.8)} }
+  @media (prefers-reduced-motion:reduce){
+    .sprite,.particle{ animation:none !important; }
+  }
+
+  /* スマホは1画面に収める（スクロール不要） */
+  @media (max-width:640px){
+    body{ line-height:1.4; }
+    .wrap{
+      height:100dvh; display:flex; flex-direction:column;
+      padding:10px 12px calc(8px + env(safe-area-inset-bottom,0px));
+    }
+    header{ padding:0; flex:none; }
+    h1{ font-size:1.35rem; }
+    .lead{ margin-top:4px; font-size:.8rem; }
+    .status{ margin-top:6px; padding:3px 12px; font-size:.78rem; }
+    .error-box{ position:fixed; left:12px; right:12px; top:12px; z-index:10; margin:0; }
+    main{ flex:1; min-height:0; display:flex; flex-direction:column; gap:7px; margin-top:8px; }
+    .stage{ height:88px; margin-top:0; flex:none; border-radius:18px; }
+    .sprite{ width:58px; height:54px; bottom:14px; }
+    .sprite .eye{ top:26px; } .sprite .eye.l{ left:18px; } .sprite .eye.r{ right:18px; }
+    .sprite .cheek{ top:34px; } .sprite .mouth{ top:35px; }
+    .shadow{ bottom:9px; width:54px; }
+    .bubble{ left:calc(50% + 30px); bottom:58px; font-size:.74rem; padding:1px 9px; }
+    .ground{ height:20px; }
+    .grid{
+      flex:1; min-height:0; margin-top:0; gap:8px;
+      grid-template-columns:repeat(2,1fr); grid-template-rows:repeat(5,1fr);
+    }
+    .preset{ min-height:0; padding:8px 14px; border-radius:999px; gap:0; justify-content:center; }
+    .preset .top{ width:100%; align-items:center; }
+    .preset .label{ font-size:1rem; }
+    .preset .play{ width:26px; height:26px; }
+    .preset .name{ display:none; }
+    .panel{ margin-top:0; padding:10px 12px; border-radius:16px; flex:none; }
+    .panel h2{ display:none; }
+    .last-info{ font-size:.82rem; min-height:0; }
+    .actions{ margin-top:8px; gap:8px; }
+    .btn{ min-height:40px; padding:6px 16px; font-size:.88rem; }
+    .hint{ display:none; }
+    .code-panel pre{ margin:0; padding:8px 12px; font-size:.7rem; line-height:1.5; border-radius:12px; }
+    footer{ margin-top:8px; font-size:.74rem; flex:none; }
+    footer p{ margin:0; }
+    footer a{ min-height:0; padding:0 2px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1><span class="note">♪</span> jsfxr 触れるデモ</h1>
+    <p class="lead">ボタンを押すと、モカが音に合わせて動きます。<strong>押すたび少し違う音</strong>です。</p>
+    <div class="status" id="status" role="status">
+      <span class="dot" aria-hidden="true"></span>
+      <span id="statusText">jsfxr を読み込んでいます…</span>
+    </div>
+    <div class="error-box" id="errorBox" role="alert">
+      <p><strong>jsfxr の読み込みに失敗しました。</strong><br />
+      公式サイト（sfxr.me）からスクリプトを取得できなかったため、音を鳴らせません。通信環境を確認して、もう一度お試しください。</p>
+      <button type="button" id="retryBtn">再読み込みする</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" id="stage" aria-label="音に合わせて動くモカ">
+      <div class="bubble" id="bubble">押してみて♪</div>
+      <div class="shadow"></div>
+      <div class="sprite" id="sprite" aria-hidden="true">
+        <span class="ear l"></span><span class="ear r"></span>
+        <div class="body"></div><span class="tuft"></span>
+        <span class="eye l"></span><span class="eye r"></span>
+        <span class="cheek l"></span><span class="cheek r"></span>
+        <span class="mouth"></span>
+      </div>
+      <div class="ground"></div>
+    </section>
+
+    <div class="grid" id="grid" aria-label="プリセットボタン"></div>
+
+    <section class="panel" aria-labelledby="lastTitle">
+      <h2 id="lastTitle">最後に鳴らした音</h2>
+      <p class="last-info" id="lastInfo">まだ鳴らしていません。上のボタンを押してみてください。</p>
+      <div class="actions">
+        <a class="btn primary" id="downloadBtn" href="#" download="jsfxr.wav" aria-disabled="true">⬇ WAVで保存</a>
+        <button class="btn ghost" id="replayBtn" type="button" disabled>↻ 同じ音をもう一度</button>
+      </div>
+      <p class="hint">保存できるのは「最後に鳴らした1音」です。気に入った音が出たら、そのまま保存してください。爆発などは音量が大きいことがあるので、最初は小さめの音量がおすすめです。</p>
+    </section>
+
+    <section class="panel code-panel" aria-labelledby="codeTitle">
+      <h2 id="codeTitle">中心のコード</h2>
+      <pre><code>const sound = sfxr.generate("pickupCoin");
+<span class="cm">// WAVにしてaudio要素で再生（iOS対策）</span>
+player.src = sfxr.toWave(sound).dataURI; player.play();</code></pre>
+    </section>
+      <audio id="playerA" preload="auto" playsinline style="display:none"></audio>
+    <audio id="playerB" preload="auto" playsinline style="display:none"></audio>
+  </main>
+
+  <footer>
+    <p>
+      <a href="https://sfxr.me" target="_blank" rel="noopener">公式アプリ sfxr.me</a>／
+      <a href="https://github.com/chr15m/jsfxr" target="_blank" rel="noopener">公式リポジトリ（GitHub）</a>
+    </p>
+    <p>jsfxr は Unlicense（パブリックドメイン相当）で公開されています。</p>
+  </footer>
+
+</div>
+
+<script src="https://sfxr.me/riffwave.js"></script>
+<script src="https://sfxr.me/sfxr.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var PRESETS = [
+    { name: "pickupCoin", label: "コイン",       bg: "#ffe9a8" },
+    { name: "laserShoot", label: "レーザー",     bg: "#ffd3c2" },
+    { name: "explosion",  label: "爆発",         bg: "#ffc9c9" },
+    { name: "powerUp",    label: "パワーアップ", bg: "#d8f3c5" },
+    { name: "hitHurt",    label: "ダメージ",     bg: "#f6cfe0" },
+    { name: "jump",       label: "ジャンプ",     bg: "#c5e8f7" },
+    { name: "blipSelect", label: "選択音",       bg: "#dcd2f7" },
+    { name: "synth",      label: "シンセ",       bg: "#c9f0e4" },
+    { name: "tone",       label: "トーン",       bg: "#e8e3c8" },
+    { name: "click",      label: "クリック",     bg: "#f3ddc0" }
+  ];
+
+  var grid = document.getElementById("grid");
+  var statusEl = document.getElementById("status");
+  var statusText = document.getElementById("statusText");
+  var errorBox = document.getElementById("errorBox");
+  var lastInfo = document.getElementById("lastInfo");
+  var downloadBtn = document.getElementById("downloadBtn");
+  var replayBtn = document.getElementById("replayBtn");
+  var stage = document.getElementById("stage");
+  var sprite = document.getElementById("sprite");
+  var bubble = document.getElementById("bubble");
+  var REACTIONS = {
+    pickupCoin:{ act:"act-coin", say:"ぴこん♪", mark:"★", color:"#e8a13a" },
+    laserShoot:{ act:"act-laser", say:"ぴゅーん！", mark:"➤", color:"#e06a4a" },
+    explosion:{ act:"act-explosion", say:"どかーん！", mark:"✦", color:"#d94f3d" },
+    powerUp:{ act:"act-powerup", say:"ぱわーあっぷ！", mark:"↑", color:"#5da85f" },
+    hitHurt:{ act:"act-hurt", say:"いたっ！", mark:"×", color:"#d45a86" },
+    jump:{ act:"act-jump", say:"じゃーんぷ！", mark:"♪", color:"#4a90c2" },
+    blipSelect:{ act:"act-select", say:"けってい♪", mark:"●", color:"#7a68c9" },
+    synth:{ act:"act-synth", say:"ゆらゆら〜", mark:"♫", color:"#3aa58c" },
+    tone:{ act:"act-tone", say:"ぽーん♪", mark:"○", color:"#a8943a" },
+    click:{ act:"act-click", say:"ぽちっ", mark:"・", color:"#c07a3a" }
+  };
+  var bubbleTimer = null;
+  function react(preset) {
+    var r = REACTIONS[preset.name];
+    if (!r) return;
+    sprite.className = "sprite";
+    void sprite.offsetWidth;
+    sprite.classList.add(r.act);
+    bubble.textContent = r.say;
+    bubble.classList.add("show");
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () { bubble.classList.remove("show"); }, 1100);
+    for (var i = 0; i < 7; i++) {
+      var el = document.createElement("span");
+      el.className = "particle";
+      el.textContent = r.mark;
+      el.style.color = r.color;
+      el.style.left = "calc(50% + " + (Math.random() * 56 - 28) + "px)";
+      el.style.bottom = (58 + Math.random() * 22) + "px";
+      el.style.fontSize = (12 + Math.random() * 12) + "px";
+      el.style.setProperty("--dx", (Math.random() * 110 - 55) + "px");
+      el.style.setProperty("--dy", (-34 - Math.random() * 42) + "px");
+      stage.appendChild(el);
+      setTimeout(function (node) { node.remove(); }, 900, el);
+    }
+  }
+
+  var ready = false;
+  var lastSound = null;      // 最後に生成した音（synthdef）
+  var lastDataURI = null;    // 最後に生成した音のWAVデータURI
+  // iOS Safari対策: sfxr.play の経路は無音になることがあるため、
+  // HTMLに実在する audio 要素2つのダブルバッファで直接再生する
+  var players = [document.getElementById("playerA"), document.getElementById("playerB")];
+  var playerIdx = 0;
+  var needsUnlock = true;
+  var SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+
+  function prepMuted(player) {
+    // ミュート下ごしらえ: 無音を一瞬鳴らして要素をアンロックする
+    try {
+      player.muted = true;
+      if (!player.src) player.src = SILENT;
+      var prepSrc = player.src;
+      var pr = player.play();
+      var done = function () {
+        // 下ごしらえ中に本番の音へ差し替わっていたら止めない
+        if (player.src !== prepSrc) return;
+        try { player.pause(); player.currentTime = 0; } catch (e) {}
+        player.muted = false;
+      };
+      if (pr && pr.then) pr.then(done).catch(function () { player.muted = false; });
+      else done();
+    } catch (e) { player.muted = false; }
+  }
+
+
+  // iOSは audio 要素の volume 変更を無視するので、WAVデータ自体の
+  // 振幅をピーク正規化して音量を上げる（目標ピーク0.9、最大6倍まで）
+  function normalizeWavDataURI(uri) {
+    try {
+      var comma = uri.indexOf(",");
+      var bin = atob(uri.slice(comma + 1));
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      var view = new DataView(bytes.buffer);
+      var fmt = null, dataOff = -1, dataLen = 0;
+      var off = 12;
+      while (off + 8 <= bytes.length) {
+        var id = String.fromCharCode(bytes[off], bytes[off+1], bytes[off+2], bytes[off+3]);
+        var size = view.getUint32(off + 4, true);
+        if (id === "fmt ") {
+          fmt = {
+            format: view.getUint16(off + 8, true),
+            bits: view.getUint16(off + 22, true)
+          };
+        } else if (id === "data") {
+          dataOff = off + 8;
+          dataLen = Math.min(size, bytes.length - dataOff);
+        }
+        off += 8 + size + (size % 2);
+      }
+      if (!fmt || dataOff < 0) return { uri: uri, peak: 0, gain: 1 };
+      var bytesPer = fmt.bits / 8;
+      var count = Math.floor(dataLen / bytesPer);
+      var readSample = function (idx) {
+        var o = dataOff + idx * bytesPer;
+        if (fmt.bits === 8) return (bytes[o] - 128) / 128;
+        if (fmt.bits === 16) return view.getInt16(o, true) / 32768;
+        if (fmt.bits === 32 && fmt.format === 3) return view.getFloat32(o, true);
+        if (fmt.bits === 32) return view.getInt32(o, true) / 2147483648;
+        return 0;
+      };
+      var writeSample = function (idx, v) {
+        var o = dataOff + idx * bytesPer;
+        v = Math.max(-1, Math.min(1, v));
+        if (fmt.bits === 8) bytes[o] = Math.round(v * 127) + 128;
+        else if (fmt.bits === 16) view.setInt16(o, Math.round(v * 32767), true);
+        else if (fmt.bits === 32 && fmt.format === 3) view.setFloat32(o, v, true);
+        else if (fmt.bits === 32) view.setInt32(o, Math.round(v * 2147483647), true);
+      };
+      var peak = 0;
+      for (var j = 0; j < count; j++) {
+        var a = Math.abs(readSample(j));
+        if (a > peak) peak = a;
+      }
+      if (peak <= 0) return { uri: uri, peak: 0, gain: 1 };
+      var gain = Math.min(0.9 / peak, 6);
+      if (Math.abs(gain - 1) < 0.01) return { uri: uri, peak: peak, gain: 1 };
+      for (var k = 0; k < count; k++) writeSample(k, readSample(k) * gain);
+      var out = "";
+      var CHUNK = 8192;
+      for (var m = 0; m < bytes.length; m += CHUNK) {
+        out += String.fromCharCode.apply(null, bytes.subarray(m, m + CHUNK));
+      }
+      return { uri: uri.slice(0, comma + 1) + btoa(out), peak: peak, gain: gain };
+    } catch (e) {
+      return { uri: uri, peak: 0, gain: 1 };
+    }
+  }
+
+  function playDataURI(uri) {
+    var player = players[playerIdx];
+    var idle = players[1 - playerIdx];
+    playerIdx = 1 - playerIdx;
+    player.muted = false;
+    player.src = uri;
+    var attempt = function (isRetry) {
+      var pr;
+      try { pr = player.play(); } catch (e) { pr = null; }
+      if (pr && pr.catch) {
+        pr.catch(function () {
+          if (!isRetry) {
+            try { player.load(); } catch (e) {}
+            setTimeout(function () { attempt(true); }, 160);
+          } else {
+            statusEl.classList.add("error");
+            statusText.textContent = "再生に失敗しました。もう一度押してみてください";
+          }
+        });
+      }
+    };
+    attempt(false);
+    // 次に使う側をミュート下ごしらえしておく（同じタップの中で）
+    if (idle.paused) prepMuted(idle);
+    needsUnlock = false;
+  }
+
+  document.addEventListener("pointerdown", function () {
+    if (needsUnlock) {
+      players.forEach(function (pl) { if (pl.paused) prepMuted(pl); });
+      needsUnlock = false;
+    }
+  }, true);
+  window.addEventListener("pageshow", function () { needsUnlock = true; });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) needsUnlock = true;
+  });
+  var lastPreset = null;
+  var playCount = 0;
+  var buttons = {};
+
+  PRESETS.forEach(function (preset) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "preset";
+    btn.style.background = preset.bg;
+    btn.disabled = true;
+    btn.setAttribute("aria-label", preset.label + "（" + preset.name + "）を鳴らす");
+    btn.innerHTML =
+      '<span class="top"><span class="label"></span>' +
+      '<span class="play" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2 1 L11 6 L2 11 Z"/></svg></span></span>' +
+      '<span class="name"></span>';
+    btn.querySelector(".label").textContent = preset.label;
+    btn.querySelector(".name").textContent = preset.name;
+    btn.addEventListener("click", function () { playPreset(preset, btn); });
+    grid.appendChild(btn);
+    buttons[preset.name] = btn;
+  });
+
+  function setReady() {
+    ready = true;
+    statusEl.classList.add("ready");
+    statusText.textContent = "準備OK。ボタンを押すと鳴ります";
+    PRESETS.forEach(function (p) { buttons[p.name].disabled = false; });
+  }
+
+  function setError() {
+    if (ready) return;
+    statusEl.classList.add("error");
+    statusText.textContent = "読み込みに失敗しました";
+    errorBox.classList.add("show");
+  }
+
+  function playPreset(preset, btn) {
+    if (!ready) return;
+    try {
+      // 生成してWAV化し、audio要素で鳴らす。押すたびに少し違う音になる
+      var sound = sfxr.generate(preset.name);
+      var wave = sfxr.toWave(sound);
+      var normalized = normalizeWavDataURI(wave.dataURI);
+      playDataURI(normalized.uri);
+      react(preset);
+
+      lastSound = sound;
+      lastPreset = preset;
+      playCount += 1;
+
+      PRESETS.forEach(function (p) { buttons[p.name].classList.remove("last"); });
+      btn.classList.add("last");
+      btn.classList.remove("playing");
+      void btn.offsetWidth; // アニメーションを再始動
+      btn.classList.add("playing");
+
+      lastInfo.innerHTML =
+        "<strong></strong>（<code></code>）を鳴らしました。これで " + playCount + " 回目です。" +
+        "（ピーク" + normalized.peak.toFixed(2) + "→×" + normalized.gain.toFixed(1) + "）";
+      lastInfo.querySelector("strong").textContent = preset.label;
+      lastInfo.querySelector("code").textContent = preset.name;
+
+      // 最後に鳴らした音を WAV として保存できるようにする
+      lastDataURI = normalized.uri;
+      downloadBtn.href = normalized.uri;
+      downloadBtn.download = "jsfxr-" + preset.name + ".wav";
+      downloadBtn.removeAttribute("aria-disabled");
+      replayBtn.disabled = false;
+    } catch (e) {
+      statusEl.classList.add("error");
+      statusText.textContent = "再生に失敗しました。もう一度押してみてください";
+    }
+  }
+
+  replayBtn.addEventListener("click", function () {
+    if (!ready || !lastDataURI) return;
+    playDataURI(lastDataURI);
+    if (lastPreset) react(lastPreset);
+  });
+
+  document.getElementById("retryBtn").addEventListener("click", function () {
+    location.reload();
+  });
+
+  // riffwave.js → sfxr.js の順で読み込まれ、sfxr 名前空間が使えるはず。
+  // どちらかが失敗していれば、ここで検出してエラーを表示する。
+  if (typeof sfxr !== "undefined" &&
+      typeof sfxr.generate === "function" &&
+      typeof sfxr.toWave === "function") {
+    setReady();
+  } else {
+    setError();
+  }
+})();
+</script>
+</body>
+</html>
